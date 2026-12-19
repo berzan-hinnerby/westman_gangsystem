@@ -3,255 +3,226 @@ ESX = exports[Config.Engine]:getSharedObject()
 local blips = {}
 local PlayerData = {}
 
+-- Uses an existing global DrawText3D if one is defined elsewhere
+local DrawText3D = DrawText3D or function(x, y, z, text)
+    local onScreen, sx, sy = World3dToScreen2d(x, y, z)
+    if not onScreen then return end
+    SetTextScale(0.35, 0.35)
+    SetTextFont(4)
+    SetTextProportional(true)
+    SetTextColour(255, 255, 255, 215)
+    SetTextCentre(true)
+    BeginTextCommandDisplayText("STRING")
+    AddTextComponentSubstringPlayerName(text)
+    EndTextCommandDisplayText(sx, sy)
+end
 
-RegisterNetEvent('esx:playerLoaded', function(data)
-    PlayerData = data
-    RefreshGangBlips()
-end)
+local function getGang()
+    local job = PlayerData.job and PlayerData.job.name
+    if not job then return nil end
+    for _, gang in pairs(Gangs) do
+        if type(gang) == 'table' and gang.JobName == job then
+            return gang
+        end
+    end
+end
 
-RegisterNetEvent('esx:setJob', function(job)
-    PlayerData.job = job
-    RefreshGangBlips()
-end)
-
-
- function AddGangBlip(jobName, blipConfig)
-    local blip = AddBlipForCoord(blipConfig.coords.x, blipConfig.coords.y, blipConfig.coords.z)
-    SetBlipSprite(blip, blipConfig.id)
+-- Blips --------------------------------------------------------------
+local function addGangBlip(jobName, cfg)
+    local blip = AddBlipForCoord(cfg.coords.x, cfg.coords.y, cfg.coords.z)
+    SetBlipSprite(blip, cfg.id)
     SetBlipDisplay(blip, 4)
     SetBlipScale(blip, 1.0)
-    SetBlipColour(blip, blipConfig.color)
+    SetBlipColour(blip, cfg.color)
     SetBlipAsShortRange(blip, true)
-
     BeginTextCommandSetBlipName("STRING")
-    AddTextComponentSubstringPlayerName(blipConfig.name)
+    AddTextComponentSubstringPlayerName(cfg.name)
     EndTextCommandSetBlipName(blip)
-
     blips[jobName] = blip
 end
 
- function RemoveGangBlip(jobName)
+local function removeGangBlip(jobName)
     if blips[jobName] then
         RemoveBlip(blips[jobName])
         blips[jobName] = nil
     end
 end
 
-
-function RefreshGangBlips()
-    for GangName, GangConfig in pairs(Gangs) do
-        local ShouldShow = PlayerData.job and PlayerData.job.name == GangConfig.JobName and GangConfig.Blip.show
-        local BlipExists = blips[GangConfig.JobName] ~= nil
-
-        if ShouldShow and not BlipExists then
-            AddGangBlip(GangConfig.JobName, GangConfig.Blip)
-        elseif not ShouldShow and BlipExists then
-            RemoveGangBlip(GangConfig.JobName)
+local function refreshGangBlips()
+    local job = PlayerData.job and PlayerData.job.name
+    for _, gang in pairs(Gangs) do
+        if type(gang) == 'table' and gang.Blip then
+            local shouldShow = gang.Blip.show and job == gang.JobName
+            local exists = blips[gang.JobName] ~= nil
+            if shouldShow and not exists then
+                addGangBlip(gang.JobName, gang.Blip)
+            elseif not shouldShow and exists then
+                removeGangBlip(gang.JobName)
+            end
         end
     end
 end
 
+RegisterNetEvent('esx:playerLoaded', function(data)
+    PlayerData = data
+    refreshGangBlips()
+end)
+
+RegisterNetEvent('esx:setJob', function(job)
+    PlayerData.job = job
+    refreshGangBlips()
+end)
 
 CreateThread(function()
-    while not ESX.IsPlayerLoaded() do 
-      Wait(100) 
-    end
+    while not ESX.IsPlayerLoaded() do Wait(100) end
     PlayerData = ESX.GetPlayerData()
-    RefreshGangBlips()
+    refreshGangBlips()
 end)
 
+-- Vehicles -----------------------------------------------------------
+local function modelHash(h)
+    return type(h) == 'string' and joaat(h) or h
+end
 
-CreateThread(function()
-  while not PlayerData or not PlayerData.job do 
-    Wait(100) 
-  end
-
-  while true do
-      for GangName, GangConfig in pairs(Gangs) do
-          local ShouldShow = PlayerData.job.name == GangConfig.JobName and GangConfig.Blip.show
-          local BlipExists = blips[GangConfig.JobName] ~= nil
-
-          if ShouldShow and not BlipExists then
-              local blip = AddBlipForCoord(GangConfig.Blip.coords.x, GangConfig.Blip.coords.y, GangConfig.Blip.coords.z)
-              SetBlipSprite(blip, GangConfig.Blip.id)
-              SetBlipDisplay(blip, 4)
-              SetBlipScale(blip, 1.0)
-              SetBlipColour(blip, GangConfig.Blip.color)
-              SetBlipAsShortRange(blip, true)
-              BeginTextCommandSetBlipName("STRING")
-              AddTextComponentSubstringPlayerName(GangConfig.Blip.name)
-              EndTextCommandSetBlipName(blip)
-              blips[GangConfig.JobName] = blip
-          elseif not ShouldShow and GangConfig then
-              RemoveBlip(blips[GangConfig.JobName])
-              blips[GangConfig.JobName] = nil
-          end
-      end
-      Wait(2500)
-  end
-end)
-
-
-CreateThread(function()
-  while true do 
-   local sleep = 2000
-   local PlayerPed = PlayerPedId()
-   local PlayerPedCoords = GetEntityCoords(PlayerPed)
-
-    for _, i in pairs(Gangs) do
-     
-    VehicleSpawn = i.VehicleSpawn 
-    VehicleSpawnHeading = i.VehicleSpawnHeading
-    local distance =  #(PlayerPedCoords - i.Armory)
-    local distance2 = #(PlayerPedCoords - i.Garage)
-    local distance3 = #(PlayerPedCoords - i.BossMenu)
-    local distance4 = #(PlayerPedCoords - i.Stash.coords)
-    local distance5 = #(PlayerPedCoords - i.StoreVehicle)
-    local distance6 = #(PlayerPedCoords - i.Wardrobe)
-   
-    if PlayerData.job and PlayerData.job.name == i.JobName then
-    
-      if distance <= 3.0 then
-        sleep = 1
-        DrawMarker(25, i.Armory.x, i.Armory.y, i.Armory.z - 1.0, 0, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0, 0, 141, 255, 100, false, true, 2, nil, nil, false)
-        DrawText3D(i.Armory.x, i.Armory.y, i.Armory.z, ""..Strings.OpenArmoryMenu.."")
-        if IsControlJustReleased(0, 38) then
-          OpenArmoryMenu()
-        end
-      end
-  
-        if distance2 <= 3.0 then
-          sleep = 1
-          DrawMarker(25, i.Garage.x, i.Garage.y, i.Garage.z - 1.0, 0, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0, 0, 141, 255, 100, false, true, 2, nil, nil, false)
-          DrawText3D(i.Garage.x, i.Garage.y, i.Garage.z, ""..Strings.OpenGarageMenu.."")
-          if IsControlJustReleased(0, 38) then
-            OpenGarageMenu()
-          end
-        end
-  
-      if distance3 <= 2.5 then 
-        sleep = 1
-        DrawMarker(25, i.BossMenu.x, i.BossMenu.y, i.BossMenu.z - 1.0, 0, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0, 0, 141, 255, 100, false, true, 2, nil, nil, false)
-        DrawText3D(i.BossMenu.x, i.BossMenu.y, i.BossMenu.z, ""..Strings.OpenBossMenu.."")
-        if IsControlJustReleased(0, 38) then
-        Config.BossMenuExport()
-        end 
-      end
-
-      if IsPedInAnyVehicle(PlayerPed) and distance5 <= 2.5 then
-        sleep = 1
-        DrawMarker(6, i.StoreVehicle.x, i.StoreVehicle.y, i.StoreVehicle.z - 0.99, 0.0, 0.0, 0.0, 270.0, 0.0, 0.0, 3.0, 3.0, 3.0, 0, 141, 255, 100, false, true, 2, false, false, false, false)
-        DrawText3D(i.StoreVehicle.x, i.StoreVehicle.y, i.StoreVehicle.z, ""..Strings.StoreVehicle.."")
-        if IsControlJustPressed(0, 38) then 
-          ESX.Game.DeleteVehicle(GetVehiclePedIsIn(PlayerPed))
-          ESX.ShowNotification(Strings.VehicleIsNowInGarage)
-      end
-  end
-
-      if distance4 <= 2.5 then 
-        sleep = 1
-        DrawMarker(25, i.Stash.coords.x, i.Stash.coords.y, i.Stash.coords.z - 1.0, 0, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0, 0, 141, 255, 100, false, true, 2, nil, nil, false)
-        DrawText3D(i.Stash.coords.x, i.Stash.coords.y, i.Stash.coords.z, ""..Strings.OpenStash.."")
-        if IsControlJustReleased(0, 38) then
-          if Config.OxInventory then
-            exports.ox_inventory:openInventory('stash', {id=""..i.JobName..""})
-          else
-            print("[ERROR] YOU DON'T HAVE ox_inventory configurated")
-          end
-        end
-      end
-
-      if distance6 <= 2.5 then 
-        sleep = 1 
-        DrawMarker(25, i.Wardrobe.x, i.Wardrobe.y, i.Wardrobe.z - 1.0, 0, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0, 0, 141, 255, 100, false, true, 2, nil, nil, false)
-        DrawText3D(i.Wardrobe.x, i.Wardrobe.y, i.Wardrobe.z, ""..Strings.OpenWardrobe.."")
-        if IsControlJustReleased(0, 38) then 
-          Config.WardrobeEvent()
-        end
-      end
-
+local function isGangVehicle(gang, veh)
+    local model = GetEntityModel(veh)
+    for _, v in ipairs(gang.GarageVehicles or {}) do
+        if modelHash(v.hash) == model then return true end
     end
-  end
-    Wait(sleep)
-  end
-end)
-    
-  
-function OpenGarageMenu()
-  local PlayerJob = PlayerData.job and PlayerData.job.name
+    return false
+end
 
-    local GangConfig = Gangs[PlayerJob]
-    if not GangConfig then
-        ESX.ShowNotification(Strings.GarageError) 
-        return
+local function spawnGangVehicle(gang, hash, label)
+    local pos = gang.VehicleSpawn
+    if not pos then
+        return print(('[%s] No VehicleSpawn configured for gang "%s"'):format(GetCurrentResourceName(), gang.JobName))
     end
 
-    local vehicles = GangConfig.GarageVehicles or {}
-    local GangName = GangConfig.Blip.name or "Gang"
-    
-    ESX.UI.Menu.Open("default", GetCurrentResourceName(), Strings.Garage, {
-        title = GangName .. " - " .. Strings.Garage,
+    if IsPositionOccupied(pos.x, pos.y, pos.z, 5.0, false, true, false, false, false, 0, false) then
+        return ESX.ShowNotification(Strings.VehicleIsInTheWay)
+    end
+
+    ESX.Game.SpawnVehicle(hash, pos, gang.VehicleSpawnHeading or 0.0, function()
+        ESX.ShowNotification(Strings.RolledOutVehicle .. " " .. (label or ""))
+    end)
+end
+
+-- Menus --------------------------------------------------------------
+local function openGarageMenu(gang)
+    local title = (gang.Blip and gang.Blip.name or "Gang") .. " - " .. Strings.Garage
+    ESX.UI.Menu.Open("default", GetCurrentResourceName(), "gang_garage", {
+        title = title,
         align = 'center',
-        elements = vehicles
+        elements = gang.GarageVehicles or {}
     }, function(data, menu)
-        local SelectedVehicle = data.current.hash
-        if SelectedVehicle then
-            TriggerEvent("westman_gangz:Garage", SelectedVehicle, data.current.label)
+        if data.current.hash then
             menu.close()
+            spawnGangVehicle(gang, data.current.hash, data.current.label)
         end
-    end, function(data, menu)
+    end, function(_, menu)
         menu.close()
     end)
 end
 
-RegisterNetEvent("westman_gangz:Garage", function(hash, label)
-  local PlayerJob = PlayerData.job and PlayerData.job.name
-  local GangConfig = Gangs[PlayerJob] 
+local function openArmoryMenu(gang)
+    local items = gang.ArmoryItems
+    if not items or #items == 0 then
+        return ESX.ShowNotification(Strings.ArmoryEmpty)
+    end
 
-  if GangConfig then
-      local VehicleSpawn = GangConfig.VehicleSpawn
-      local VehicleSpawnHeading = GangConfig.VehicleSpawnHeading
-      
-      if not IsPositionOccupied(VehicleSpawn.x, VehicleSpawn.y, VehicleSpawn.z, 5.0, false, true, false, nil, nil, 0, nil) then
-          ESX.Game.SpawnVehicle(hash, VehicleSpawn, VehicleSpawnHeading, function()
-              ESX.ShowNotification(""..Strings.RolledOutVehicle.." "..label.." ")
-          end)
-      else
-          ESX.ShowNotification(Strings.VehicleIsInTheWay)
-      end
-  else
-      ESX.ShowNotification("[ERROR] No vehicle spawn found for this gang. Please check your configuration")
-  end
-end)
-
- function OpenArmoryMenu()
-  local PlayerJob = PlayerData.job and PlayerData.job.name
-  local GangConfig = Gangs[PlayerJob]
-
-  if GangConfig then 
-    local elements = GangConfig.ArmoryItems
-    local GangName = GangConfig.Blip.name 
-
-    if elements and #elements > 0 then  -- Kontrollera om det finns armory-items
-      ESX.UI.Menu.Open("default", GetCurrentResourceName(), Strings.ArmoryMenu, {
-        title = GangName .. " - " .. Strings.ArmoryMenu, 
-        align = 'center',  
-        elements = elements 
-      }, function(data, menu) 
-        local SelectedItem = data.current
-        if SelectedItem then
-          TriggerServerEvent("westman_gangz:Armories", SelectedItem.hash, SelectedItem.cost, SelectedItem.value)
-          menu.close()
+    local title = (gang.Blip and gang.Blip.name or "Gang") .. " - " .. Strings.ArmoryMenu
+    ESX.UI.Menu.Open("default", GetCurrentResourceName(), "gang_armory", {
+        title = title,
+        align = 'center',
+        elements = items
+    }, function(data, menu)
+        if data.current.hash then
+            -- Only the item name is sent; price and amount are decided by the server
+            TriggerServerEvent("westman_gangz:Armories", data.current.hash)
+            menu.close()
         end
-      end, function(data, menu)
+    end, function(_, menu)
         ESX.ShowNotification(Strings.ClosedDownMenu)
         menu.close()
-      end) 
-    else
-      ESX.ShowNotification(Strings.ArmoryError)
-    end
-  else
-    ESX.ShowNotification(Strings.ArmoryEmpty)
-  end
+    end)
 end
 
+-- qs-inventory stash (triggered by the server after validation)
+RegisterNetEvent('westman_gangz:client:openQsStash', function(id, slots, weight)
+    TriggerServerEvent('inventory:server:OpenInventory', 'stash', id, { maxweight = weight, slots = slots })
+    TriggerEvent('inventory:client:SetCurrentStash', id)
+end)
+
+-- Interaction points -------------------------------------------------
+local points = {
+    {
+        coords = function(g) return g.Armory end,
+        radius = 3.0, text = 'OpenArmoryMenu',
+        action = function(g) openArmoryMenu(g) end
+    },
+    {
+        coords = function(g) return g.Garage end,
+        radius = 3.0, text = 'OpenGarageMenu',
+        action = function(g) openGarageMenu(g) end
+    },
+    {
+        coords = function(g) return g.BossMenu end,
+        radius = 2.5, text = 'OpenBossMenu',
+        action = function() Config.BossMenuExport() end
+    },
+    {
+        coords = function(g) return g.Wardrobe end,
+        radius = 2.5, text = 'OpenWardrobe',
+        action = function() Config.WardrobeEvent() end
+    },
+    {
+        coords = function(g) return g.Stash and g.Stash.coords end,
+        radius = 2.5, text = 'OpenStash',
+        action = function() TriggerServerEvent('westman_gangz:openStash') end
+    },
+    {
+        coords = function(g) return g.StoreVehicle end,
+        radius = 2.5, text = 'StoreVehicle',
+        marker = 6, rotX = 270.0, scale = 3.0, zOffset = 0.99,
+        condition = function(ped) return IsPedInAnyVehicle(ped, false) end,
+        action = function(g, ped)
+            local veh = GetVehiclePedIsIn(ped, false)
+            if GetPedInVehicleSeat(veh, -1) ~= ped then return end
+            if not isGangVehicle(g, veh) then
+                return ESX.ShowNotification(Strings.NotGangVehicle or "This is not a gang vehicle")
+            end
+            ESX.Game.DeleteVehicle(veh)
+            ESX.ShowNotification(Strings.VehicleIsNowInGarage)
+        end
+    },
+}
+
+CreateThread(function()
+    while true do
+        local sleep = 1500
+        local gang = getGang()
+
+        if gang then
+            local ped = PlayerPedId()
+            local pos = GetEntityCoords(ped)
+
+            for _, p in ipairs(points) do
+                local c = p.coords(gang)
+                if c and #(pos - c) <= p.radius and (not p.condition or p.condition(ped)) then
+                    sleep = 0
+                    local s = p.scale or 1.0
+                    DrawMarker(p.marker or 25, c.x, c.y, c.z - (p.zOffset or 1.0),
+                        0.0, 0.0, 0.0, p.rotX or 0.0, 0.0, 0.0, s, s, s,
+                        0, 141, 255, 100, false, true, 2, false, nil, nil, false)
+                    DrawText3D(c.x, c.y, c.z, Strings[p.text] or p.text)
+
+                    if IsControlJustReleased(0, 38) then
+                        p.action(gang, ped)
+                    end
+                end
+            end
+        end
+
+        Wait(sleep)
+    end
+end)
