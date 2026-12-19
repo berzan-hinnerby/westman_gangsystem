@@ -106,7 +106,7 @@ local function takeMoney(xPlayer, amount)
 end
 
 -- Armory -------------------------------------------------------------
-RegisterNetEvent('westman_gangz:Armories', function(itemName)
+RegisterNetEvent('westman_gangz:Armories', function(itemName, amount)
     local src = source
     if type(itemName) ~= 'string' then return end
 
@@ -128,8 +128,12 @@ RegisterNetEvent('westman_gangz:Armories', function(itemName)
         return flag(src, 'unknown armory item: ' .. itemName)
     end
 
-    local amount = math.max(1, math.floor(item.value or 1))
-    local price = math.max(0, item.cost or 0) * amount
+    amount = math.floor(tonumber(amount) or 0)
+local min, max = item.min or 1, item.max or 1
+if amount < min or amount > max then
+    return flag(src, ('invalid amount %d for %s (allowed %d-%d)'):format(amount, itemName, min, max))
+end
+local price = math.max(0, item.cost or 0) * amount
 
     if getBalance(xPlayer) < price then
         return xPlayer.showNotification(Strings.NoMoney)
