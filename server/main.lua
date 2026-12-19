@@ -1,53 +1,195 @@
 ESX = exports[Config.Engine]:getSharedObject()
 
-for GangName, GangConfig in pairs(Gangs) do 
-  if type(GangConfig) == "table" then
-       stash = GangConfig.Stash
-       armory = GangConfig.Armory
-  end
+local RESOURCE = GetCurrentResourceName()
+
+local function log(msg, ...)
+    print(('[%s] ' .. msg):format(RESOURCE, ...))
 end
 
-
-RegisterServerEvent("westman_gangz:Armories", function(hash, cost, value)
-  local src = source 
-  local ped = GetPlayerPed(src)
-  local xPlayer = ESX.GetPlayerFromId(src)
-  local PlayerPedCoords = GetEntityCoords(ped)
-
-  local GangConfig = Gangs[xPlayer.getJob().name]
-  if not GangConfig or not GangConfig.Armory then return end
-  
-  local distance = #(PlayerPedCoords - GangConfig.Armory)
-
-
-  if hash and cost and value then
-      cost = cost * value 
-
-      if xPlayer then 
-        if distance <= 5.0 then 
-              if Config.MoneyType == 'money' and xPlayer.getMoney() >= cost then 
-                  xPlayer.removeMoney(cost)
-                  xPlayer.addInventoryItem(hash, value)
-                  local itemLabel = ESX.GetItemLabel(hash)
-                  xPlayer.showNotification(""..Strings.YouBought.." "..value.." "..itemLabel.." "..Strings.For.." "..cost..""..Strings.Currency.."")
-              elseif Config.MoneyType == 'bank' and xPlayer.getAccount('bank').money >= cost then
-                  xPlayer.removeAccountMoney('bank', cost)
-                  xPlayer.addInventoryItem(hash, value)
-                  local itemLabel = ESX.GetItemLabel(hash)
-                  xPlayer.showNotification(""..Strings.YouBought.." "..value.." "..itemLabel.." "..Strings.For.." "..cost..""..Strings.Currency.."")
-              else
-                  xPlayer.showNotification(Strings.NoMoney)
-              end
-          end
-      end
-  end
-end)
-
-
-if Config.OxInventory then
-AddEventHandler('onServerResourceStart', function(resourceName)
-  if resourceName == 'ox_inventory' or resourceName == GetCurrentResourceName() then
-      exports.ox_inventory:RegisterStash(stash.id, stash.label, stash.slots, stash.weight, stash.owner)
-  end
-end)
+local function flag(src, reason)
+    log('Suspicious: %s (id %s) - %s', GetPlayerName(src) or 'unknown', src, reason)
 end
+
+local function isRunning(res)
+    local state = GetResourceState(res)
+    return state == 'started' or state == 'starting'
+end
+
+local function stashId(gang)
+    return 'gang_' .. gang.JobName
+end
+
+-- Inventory bridge ---------------------------------------------------
+local Inventories = {
+    ox = {
+        resource = 'ox_inventory',
+        registerStash = function(gang)
+            local s = gang.Stash
+            exports.ox_inventory:RegisterStash(
+                stashId(gang),
+                s.label or gang.JobName,
+                s.slots or 50,
+                s.weight or 100000,
+                false,                    -- shared stash for the whole gang
+                { [gang.JobName] = 0 },   -- only this job can open it
+                s.coords                  -- ox also checks the distance
+            )
+        end,
+        openStash = function(src, gang)
+            exports.ox_inventory:forceOpenInventory(src, 'stash', stashId(gang))
+        end,
+    },
+
+    qs = {
+        resource = 'qs-inventory',
+        openStash = function(src, gang)
+            local s = gang.Stash
+            local id, slots, weight = stashId(gang), s.slots or 50, s.weight or 100000
+            exports['qs-inventory']:RegisterStash(src, id, slots, weight)
+            TriggerClientEvent('westman_gangz:client:openQsStash', src, id, slots, weight)
+        end,
+    },
+
+    esx = {}, -- no stash support, armory still works
+}
+
+local function getInventory()
+    local name = Config.Inventory or 'auto'
+
+    if name == 'auto' then
+        if isRunning('ox_inventory') then
+            name = 'ox'
+        elseif isRunning('qs-inventory') then
+            name = 'qs'
+        else
+            name = 'esx'
+        end
+    end
+
+    local inv = Inventories[name]
+    if not inv then
+        log('Unknown Config.Inventory "%s", falling back to "esx".', tostring(name))
+        name, inv = 'esx', Inventories.esx
+    end
+
+    return inv, name
+end
+
+-- Helpers ------------------------------------------------------------
+local function getGangByJob(jobName)
+    for _, gang in pairs(Gangs) do
+        if type(gang) == 'table' and gang.JobName == jobName then
+            return gang
+        end
+    end
+end
+
+local function findArmoryItem(gang, itemName)
+    for _, item in ipairs(gang.ArmoryItems or {}) do
+        if item.hash == itemName then return item end
+    end
+end
+
+local function getBalance(xPlayer)
+    if Config.MoneyType == 'bank' then
+        return xPlayer.getAccount('bank').money
+    end
+    return xPlayer.getMoney()
+end
+
+local function takeMoney(xPlayer, amount)
+    if Config.MoneyType == 'bank' then
+        xPlayer.removeAccountMoney('bank', amount)
+    else
+        xPlayer.removeMoney(amount)
+    end
+end
+
+-- Armory -------------------------------------------------------------
+RegisterNetEvent('westman_gangz:Armories', function(itemName)
+    local src = source
+    if type(itemName) ~= 'string' then return end
+
+    local xPlayer = ESX.GetPlayerFromId(src)
+    if not xPlayer then return end
+
+    local gang = getGangByJob(xPlayer.getJob().name)
+    if not gang or not gang.Armory then
+        return flag(src, 'armory purchase without a gang job')
+    end
+
+    local dist = #(GetEntityCoords(GetPlayerPed(src)) - gang.Armory)
+    if dist > 5.0 then
+        return flag(src, ('armory purchase from %.1f m away'):format(dist))
+    end
+
+    local item = findArmoryItem(gang, itemName)
+    if not item then
+        return flag(src, 'unknown armory item: ' .. itemName)
+    end
+
+    local amount = math.max(1, math.floor(item.value or 1))
+    local price = math.max(0, item.cost or 0) * amount
+
+    if getBalance(xPlayer) < price then
+        return xPlayer.showNotification(Strings.NoMoney)
+    end
+
+    if not xPlayer.canCarryItem(itemName, amount) then
+        return xPlayer.showNotification(Strings.CantCarry or "You don't have enough space")
+    end
+
+    takeMoney(xPlayer, price)
+    xPlayer.addInventoryItem(itemName, amount)
+
+    xPlayer.showNotification(('%s %d %s %s %d%s'):format(
+        Strings.YouBought, amount, ESX.GetItemLabel(itemName) or itemName,
+        Strings.For, price, Strings.Currency))
+end)
+
+-- Stash --------------------------------------------------------------
+RegisterNetEvent('westman_gangz:openStash', function()
+    local src = source
+    local xPlayer = ESX.GetPlayerFromId(src)
+    if not xPlayer then return end
+
+    local gang = getGangByJob(xPlayer.getJob().name)
+    if not gang or not gang.Stash then
+        return flag(src, 'tried to open a gang stash without a gang job')
+    end
+
+    local dist = #(GetEntityCoords(GetPlayerPed(src)) - gang.Stash.coords)
+    if dist > 5.0 then
+        return flag(src, ('tried to open stash from %.1f m away'):format(dist))
+    end
+
+    local inv, name = getInventory()
+    if not inv.openStash then
+        log('Stashes are not supported with inventory "%s". Set Config.Inventory to "ox" or "qs".', name)
+        return xPlayer.showNotification(Strings.StashUnavailable or 'The stash is unavailable')
+    end
+
+    inv.openStash(src, gang)
+end)
+
+local function registerStashes()
+    local inv, name = getInventory()
+    if not inv.registerStash then return end
+
+    local count = 0
+    for _, gang in pairs(Gangs) do
+        if type(gang) == 'table' and gang.Stash then
+            inv.registerStash(gang)
+            count = count + 1
+        end
+    end
+
+    log('Registered %d gang stashes (%s).', count, name)
+end
+
+AddEventHandler('onServerResourceStart', function(res)
+    local inv = getInventory()
+    if res == RESOURCE or (inv.resource and res == inv.resource) then
+        registerStashes()
+    end
+end)
