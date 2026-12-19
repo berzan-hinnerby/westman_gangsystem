@@ -138,7 +138,7 @@ local function openArmoryMenu(gang)
     }, function(data, menu)
         if data.current.hash then
             -- Only the item name is sent; price and amount are decided by the server
-            TriggerServerEvent("westman_gangz:Armories", data.current.hash)
+            TriggerServerEvent("westman_gangz:Armories", data.current.hash, data.current.value)
             menu.close()
         end
     end, function(_, menu)
