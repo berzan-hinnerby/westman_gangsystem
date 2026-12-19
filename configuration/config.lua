@@ -1,22 +1,30 @@
 Config = {
 
-  -- Your core name should be added here.
-  Engine = "es_extended", 
-  
-  -- Are you using ox_inventory? Else put "false"
-  OxInventory = true, 
+    -- Your core resource name
+    Engine = "es_extended",
 
-  -- Do you want the gang members to card "bank" or cash "money" when purchasing from armory?
-  MoneyType = "bank", 
+    -- Inventory system: "auto", "ox", "qs" or "esx"
+    -- "auto" detects ox_inventory or qs-inventory automatically.
+    -- "esx" has no stash support, but the armory still works.
+    Inventory = "auto",
 
-  -- Your bossmenu export should be added here.
-  BossMenuExport = function()
-      print("No export added")
-   end,
+    -- Payment method in the armory: "bank" or "money" (cash)
+    MoneyType = "bank",
 
-   -- This is the event if you're using esx_skin, else you'll need to change it to your skin script.
-   WardrobeEvent = function()
-    TriggerEvent("esx_skin:openSaveableMenu")
-   end
+    -- Boss menu. Receives the gang's job name.
+    -- Example for esx_society:
+    -- BossMenuExport = function(jobName)
+    --     TriggerEvent('esx_society:openBossMenu', jobName, function(_, menu)
+    --         menu.close()
+    --     end, { wash = false })
+    -- end,
+    BossMenuExport = function(jobName)
+        print(("[westman_gangz] No boss menu configured (job: %s)"):format(tostring(jobName)))
+    end,
+
+    -- Wardrobe. Default is esx_skin; change it if you use another skin script.
+    WardrobeEvent = function()
+        TriggerEvent("esx_skin:openSaveableMenu")
+    end
 }
 
