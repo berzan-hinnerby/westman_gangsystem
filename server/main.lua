@@ -16,7 +16,7 @@ local function isRunning(res)
 end
 
 local function stashId(gang)
-    return 'gang_' .. gang.JobName
+    return (gang.Stash and gang.Stash.id) or ('gang_' .. gang.JobName)
 end
 
 -- Inventory bridge ---------------------------------------------------
