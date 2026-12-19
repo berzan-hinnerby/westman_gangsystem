@@ -1,25 +1,29 @@
 fx_version "cerulean"
-
 game "gta5"
-
-lua54 'yes'
+lua54 "yes"
 
 author "Westman Resourcez"
 
 shared_scripts {
-  "configuration/config.lua",
-  "@es_extended/imports.lua",
-  "configuration/locales.lua",
-  "configuration/gangs.lua"
+    "@es_extended/imports.lua",
+    "configuration/config.lua",
+    "configuration/locales.lua",
+    "configuration/gangs.lua"
 }
-
 
 client_scripts {
-  "client/main.lua",
-  "client/functions.lua"
+    "client/functions.lua",
+    "client/main.lua"
 }
 
-server_script "server/main.lua"
+server_scripts {
+    "@oxmysql/lib/MySQL.lua",
+    "server/main.lua",
+    "server/setup.lua"
+}
 
-
-dependency "esx_menu_default"
+dependencies {
+    "es_extended",
+    "oxmysql",
+    "esx_menu_default"
+}
