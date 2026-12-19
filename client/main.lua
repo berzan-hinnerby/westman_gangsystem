@@ -165,11 +165,13 @@ local points = {
         radius = 3.0, text = 'OpenGarageMenu',
         action = function(g) openGarageMenu(g) end
     },
-    {
-        coords = function(g) return g.BossMenu end,
-        radius = 2.5, text = 'OpenBossMenu',
-        action = function() Config.BossMenuExport() end
-    },
+
+{
+    coords = function(g) return g.BossMenu end,
+    radius = 2.5, text = 'OpenBossMenu',
+    action = function(g) Config.BossMenuExport(g.JobName) end
+},
+    
     {
         coords = function(g) return g.Wardrobe end,
         radius = 2.5, text = 'OpenWardrobe',
