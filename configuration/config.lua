@@ -3,6 +3,9 @@ Config = {
     -- Your core resource name
     Engine = "es_extended",
 
+    -- Automatically create jobs, grades and society accounts on start
+    AutoSetup = true,
+
     -- Inventory system: "auto", "ox", "qs" or "esx"
     -- "auto" detects ox_inventory or qs-inventory automatically.
     -- "esx" has no stash support, but the armory still works.
