@@ -19,8 +19,10 @@ Config = {
     --     end, { wash = false })
     -- end,
     BossMenuExport = function(jobName)
-        print(("[westman_gangz] No boss menu configured (job: %s)"):format(tostring(jobName)))
-    end,
+    TriggerEvent('esx_society:openBossMenu', jobName, function(_, menu)
+        menu.close()
+    end, { wash = false })
+end,
 
     -- Wardrobe. Default is esx_skin; change it if you use another skin script.
     WardrobeEvent = function()
