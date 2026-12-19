@@ -198,13 +198,3 @@ AddEventHandler('onServerResourceStart', function(res)
     end
 end)
 
-if GetResourceState('esx_society') ~= 'missing' then
-    for _, gang in pairs(Gangs) do
-        if type(gang) == 'table' then
-            local account = 'society_' .. gang.JobName
-            TriggerEvent('esx_society:registerSociety', gang.JobName,
-                gang.Blip and gang.Blip.name or gang.JobName,
-                account, account, account, { type = 'private' })
-        end
-    end
-end
